@@ -17,8 +17,9 @@
     
     /* Controls */
     .control-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; margin-bottom: 6px; display: block; font-weight: 600; }
-    select, input, textarea { width: 100%; padding: 11px; border-radius: 8px; background-color: #0f172a; color: #f8fafc; border: 1px solid #475569; font-size: 0.92rem; margin-bottom: 10px; outline: none; }
+    select, input[type="text"], input[type="number"], textarea { width: 100%; padding: 11px; border-radius: 8px; background-color: #0f172a; color: #f8fafc; border: 1px solid #475569; font-size: 0.92rem; margin-bottom: 10px; outline: none; }
     select.main-select { background-color: #1e293b; margin-bottom: 12px; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; height: 28px; cursor: pointer; }
     
     .mode-toggle { display: flex; background-color: #1e293b; border-radius: 8px; padding: 4px; border: 1px solid #334155; margin-bottom: 14px; }
     .mode-btn { flex: 1; padding: 9px; border: none; border-radius: 6px; background: none; color: #94a3b8; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: 0.15s; }
@@ -35,6 +36,12 @@
     .tackle-row:last-child { margin-bottom: 0; }
     .tackle-key { color: #94a3b8; font-weight: 700; text-transform: uppercase; font-size: 0.74rem; display: block; margin-bottom: 2px; }
 
+    /* Weather Metrics Grid */
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .metric-box { background-color: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; }
+    .metric-box span { display: block; font-size: 0.72rem; color: #94a3b8; text-transform: uppercase; }
+    .metric-box strong { font-size: 0.92rem; color: #f8fafc; }
+
     /* Map Tab Styles */
     .map-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
     .action-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: 600; font-size: 0.84rem; cursor: pointer; }
@@ -44,7 +51,7 @@
     #fishing-map { height: 340px; width: 100%; border-radius: 10px; border: 1px solid #475569; margin-bottom: 8px; z-index: 1; }
     .gps-bar { font-size: 0.78rem; color: #94a3b8; margin-bottom: 12px; text-align: center; }
 
-    /* Modal for Logging Catch / POI */
+    /* Modal */
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); z-index: 999; align-items: center; justify-content: center; padding: 16px; }
     .modal-box { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 16px; width: 100%; max-width: 400px; }
     .modal-box h3 { color: #38bdf8; margin-bottom: 4px; font-size: 1.05rem; }
@@ -65,7 +72,7 @@
     <!-- Tab 1: Waterways -->
     <div id="tab-spots" class="screen active">
       <label class="control-label" for="waterway-select">Select Waterway</label>
-      <select id="waterway-select" class="main-select" onchange="renderWaterway(); jumpToSelectedWaterway();"></select>
+      <select id="waterway-select" class="main-select" onchange="syncWaterwaySelection(this.value)"></select>
 
       <div class="mode-toggle">
         <button id="btn-land" class="mode-btn active" onclick="setAccessMode('land')">Land-Based</button>
@@ -90,10 +97,59 @@
 
     <!-- Tab 3: Weather & Bite Window -->
     <div id="tab-weather" class="screen">
-      <div class="card">
-        <h2>Weather, Baro & Bite Window</h2>
-        <p>Phase 4 will load the interactive bite slider, barometric pressure chart, tides, and 14-day forecast here.</p>
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+        <select id="weather-waterway-select" class="main-select" style="margin-bottom:0; flex:1;" onchange="syncWaterwaySelection(this.value)"></select>
+        <button class="action-btn btn-secondary" style="flex:0 0 auto; padding:11px 14px;" onclick="loadWeatherForSelectedWaterway(true)">↻</button>
       </div>
+      <div id="weather-status" style="font-size:0.76rem; color:#94a3b8; margin-bottom:10px;">Select Weather tab to load forecast...</div>
+
+      <!-- Slide-Adjustable Bite Window Card -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:0.82rem; font-weight:700; color:#94a3b8; text-transform:uppercase;">Bite Window Rating</span>
+          <span id="bite-score-badge" style="padding:4px 10px; border-radius:6px; font-weight:800; font-size:0.85rem; background:#38bdf8; color:#0f172a;">--%</span>
+        </div>
+
+        <div id="slider-time-display" style="font-size:1.05rem; font-weight:700; color:#f8fafc; margin-bottom:4px;">Slide to scrub forecast hours</div>
+        <input type="range" id="time-slider" min="0" max="168" value="0" />
+
+        <div id="bite-reasons" style="font-size:0.82rem; color:#cbd5e1; line-height:1.45; margin-top:4px;"></div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <span>Air Temp</span>
+            <strong id="metric-temp">--°C</strong>
+          </div>
+          <div class="metric-box">
+            <span>Wind & Gusts</span>
+            <strong id="metric-wind">-- km/h</strong>
+          </div>
+          <div class="metric-box">
+            <span>Baro Pressure</span>
+            <strong id="metric-baro">-- hPa</strong>
+          </div>
+          <div class="metric-box">
+            <span>Rain Chance</span>
+            <strong id="metric-rain">--%</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Barometric Pressure History Chart -->
+      <div class="card">
+        <h3>Barometric Pressure Trend (-24h to +6h)</h3>
+        <div id="baro-chart-container"></div>
+      </div>
+
+      <!-- Tides / Water Level Card -->
+      <div id="tide-level-card" class="card">
+        <h3>Tides & Water Level</h3>
+        <p>Loading water data...</p>
+      </div>
+
+      <!-- 14-Day Forecast -->
+      <label class="control-label" style="margin-top:6px;">14-Day Extended Outlook</label>
+      <div id="fourteen-day-list"></div>
     </div>
   </main>
 
@@ -145,6 +201,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="waterways.js"></script>
   <script src="map-logger.js"></script>
+  <script src="weather-engine.js"></script>
   <script>
     let currentAccessMode = 'land';
 
@@ -156,16 +213,35 @@
 
       if (tabId === 'tab-map') {
         initMapIfNeeded();
+      } else if (tabId === 'tab-weather') {
+        loadWeatherForSelectedWaterway(false);
+      }
+    }
+
+    function syncWaterwaySelection(id) {
+      document.getElementById('waterway-select').value = id;
+      document.getElementById('weather-waterway-select').value = id;
+      renderWaterway();
+      jumpToSelectedWaterway();
+      if (document.getElementById('tab-weather').classList.contains('active')) {
+        loadWeatherForSelectedWaterway(false);
       }
     }
 
     function initWaterways() {
-      const select = document.getElementById('waterway-select');
+      const selectMain = document.getElementById('waterway-select');
+      const selectWeather = document.getElementById('weather-waterway-select');
       WATERWAYS_DATA.forEach(spot => {
-        const opt = document.createElement('option');
-        opt.value = spot.id;
-        opt.textContent = `${spot.name} — ${spot.type}`;
-        select.appendChild(opt);
+        const label = `${spot.name} — ${spot.type}`;
+        const opt1 = document.createElement('option');
+        opt1.value = spot.id;
+        opt1.textContent = label;
+        selectMain.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = spot.id;
+        opt2.textContent = label;
+        selectWeather.appendChild(opt2);
       });
       renderWaterway();
     }
