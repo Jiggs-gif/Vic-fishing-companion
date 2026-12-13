@@ -1,0 +1,16 @@
+{
+  "name": "vic-fishing-companion",
+  "version": "1.0.0",
+  "description": "Victorian Fishing & Weather Companion",
+  "scripts": {
+    "build": "echo 'Static build ready'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/geolocation": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
