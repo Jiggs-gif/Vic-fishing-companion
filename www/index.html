@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>VIC Angler</title>
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background-color: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
@@ -15,7 +17,8 @@
     
     /* Controls */
     .control-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.6px; color: #94a3b8; margin-bottom: 6px; display: block; font-weight: 600; }
-    select { width: 100%; padding: 12px; border-radius: 8px; background-color: #1e293b; color: #f8fafc; border: 1px solid #475569; font-size: 0.95rem; margin-bottom: 12px; outline: none; }
+    select, input, textarea { width: 100%; padding: 11px; border-radius: 8px; background-color: #0f172a; color: #f8fafc; border: 1px solid #475569; font-size: 0.92rem; margin-bottom: 10px; outline: none; }
+    select.main-select { background-color: #1e293b; margin-bottom: 12px; }
     
     .mode-toggle { display: flex; background-color: #1e293b; border-radius: 8px; padding: 4px; border: 1px solid #334155; margin-bottom: 14px; }
     .mode-btn { flex: 1; padding: 9px; border: none; border-radius: 6px; background: none; color: #94a3b8; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: 0.15s; }
@@ -28,10 +31,23 @@
     .card h3 { font-size: 0.95rem; margin-bottom: 8px; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 6px; }
     .card p { font-size: 0.88rem; color: #cbd5e1; line-height: 1.45; margin-bottom: 8px; }
     .card p:last-child { margin-bottom: 0; }
-    .label-tag { color: #38bdf8; font-weight: 600; }
     .tackle-row { margin-bottom: 8px; font-size: 0.86rem; line-height: 1.4; color: #e2e8f0; }
     .tackle-row:last-child { margin-bottom: 0; }
     .tackle-key { color: #94a3b8; font-weight: 700; text-transform: uppercase; font-size: 0.74rem; display: block; margin-bottom: 2px; }
+
+    /* Map Tab Styles */
+    .map-toolbar { display: flex; gap: 8px; margin-bottom: 8px; }
+    .action-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: 600; font-size: 0.84rem; cursor: pointer; }
+    .btn-primary { background-color: #0284c7; color: #fff; }
+    .btn-green { background-color: #16a34a; color: #fff; }
+    .btn-secondary { background-color: #334155; color: #e2e8f0; }
+    #fishing-map { height: 340px; width: 100%; border-radius: 10px; border: 1px solid #475569; margin-bottom: 8px; z-index: 1; }
+    .gps-bar { font-size: 0.78rem; color: #94a3b8; margin-bottom: 12px; text-align: center; }
+
+    /* Modal for Logging Catch / POI */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); z-index: 999; align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 16px; width: 100%; max-width: 400px; }
+    .modal-box h3 { color: #38bdf8; margin-bottom: 4px; font-size: 1.05rem; }
 
     /* Bottom Navigation */
     nav { display: flex; background-color: #1e293b; border-top: 1px solid #334155; padding-bottom: env(safe-area-inset-bottom); }
@@ -49,7 +65,7 @@
     <!-- Tab 1: Waterways -->
     <div id="tab-spots" class="screen active">
       <label class="control-label" for="waterway-select">Select Waterway</label>
-      <select id="waterway-select" onchange="renderWaterway()"></select>
+      <select id="waterway-select" class="main-select" onchange="renderWaterway(); jumpToSelectedWaterway();"></select>
 
       <div class="mode-toggle">
         <button id="btn-land" class="mode-btn active" onclick="setAccessMode('land')">Land-Based</button>
@@ -61,10 +77,15 @@
 
     <!-- Tab 2: GPS Map -->
     <div id="tab-map" class="screen">
-      <div class="card">
-        <h2>GPS Catch & POI Map</h2>
-        <p>Phase 3 will load your interactive map, GPS pin dropping, and catch logger here.</p>
+      <div class="map-toolbar">
+        <button class="action-btn btn-primary" onclick="locateUser(false)">📍 My GPS</button>
+        <button class="action-btn btn-green" onclick="locateUser(true)">➕ Pin at My GPS</button>
       </div>
+      <div id="fishing-map"></div>
+      <div id="gps-status" class="gps-bar">Tap anywhere on the map to drop a Catch or POI pin.</div>
+
+      <label class="control-label">Saved Catches & Points of Interest</label>
+      <div id="saved-pins-list"></div>
     </div>
 
     <!-- Tab 3: Weather & Bite Window -->
@@ -76,14 +97,54 @@
     </div>
   </main>
 
+  <!-- Modal for Adding Catch / POI -->
+  <div id="pin-modal" class="modal-overlay">
+    <div class="modal-box">
+      <h3>Log GPS Marker</h3>
+      <p id="modal-coords" style="font-size:0.78rem; color:#94a3b8; margin-bottom:10px;"></p>
+
+      <label class="control-label">Marker Type</label>
+      <select id="pin-type" onchange="togglePinTypeFields()">
+        <option value="catch">🐟 Caught Fish</option>
+        <option value="poi">📍 Place of Interest (Structure / Ramp / Snag)</option>
+      </select>
+
+      <div id="catch-fields">
+        <label class="control-label">Species</label>
+        <input type="text" id="pin-species" placeholder="e.g. Australian Bass, Bream, Redfin" />
+
+        <label class="control-label">Size (cm)</label>
+        <input type="number" id="pin-size" placeholder="e.g. 38" />
+
+        <label class="control-label">Lure or Bait Used</label>
+        <input type="text" id="pin-lure" placeholder="e.g. 2.5&quot; Z-Man GrubZ Motor Oil" />
+      </div>
+
+      <div id="poi-fields" style="display:none;">
+        <label class="control-label">POI Name / Structure</label>
+        <input type="text" id="pin-poi-title" placeholder="e.g. Submerged tree line, Deep drop-off" />
+      </div>
+
+      <label class="control-label">Notes</label>
+      <textarea id="pin-notes" rows="2" placeholder="Depth, tide stage, retrieve speed..."></textarea>
+
+      <div class="map-toolbar" style="margin-top:6px; margin-bottom:0;">
+        <button class="action-btn btn-secondary" onclick="closePinModal()">Cancel</button>
+        <button class="action-btn btn-green" onclick="saveNewPin()">Save Pin</button>
+      </div>
+    </div>
+  </div>
+
   <nav>
     <button class="active" onclick="switchTab('tab-spots', this)">Waterways</button>
     <button onclick="switchTab('tab-map', this)">GPS Map</button>
     <button onclick="switchTab('tab-weather', this)">Weather</button>
   </nav>
 
-  <!-- Load Waterway Database -->
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="waterways.js"></script>
+  <script src="map-logger.js"></script>
   <script>
     let currentAccessMode = 'land';
 
@@ -92,6 +153,10 @@
       document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
       document.getElementById(tabId).classList.add('active');
       btn.classList.add('active');
+
+      if (tabId === 'tab-map') {
+        initMapIfNeeded();
+      }
     }
 
     function initWaterways() {
@@ -164,7 +229,6 @@
       container.innerHTML = html;
     }
 
-    // Initialize on load
     initWaterways();
   </script>
 </body>
